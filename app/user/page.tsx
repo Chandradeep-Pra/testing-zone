@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 import UrologicsHeader from "@/components/brand/UrologicsHeader";
 import AccountSectionError from "@/components/profile/AccountSectionError";
+import Certificates from "@/components/profile/Certificates";
 import PurchaseHistory, { type Purchase } from "@/components/profile/PurchaseHistory";
 import GlobalLoading from "@/components/ui/GlobalLoading";
 import RankAvatar from "@/components/ui/RankAvatar";
@@ -262,6 +263,7 @@ function AccountContent() {
         )}
       </section>
 
+      <Certificates />
       <PurchaseHistory purchases={Array.isArray(purchasesQuery.data?.purchases) ? purchasesQuery.data.purchases : []} loading={purchasesQuery.isPending} error={purchasesQuery.isError ? "Your purchases couldn’t be loaded." : ""} onRetry={() => void purchasesQuery.refetch()} retrying={purchasesQuery.isFetching} />
 
       <section className="account-panel" aria-labelledby="account-security-heading">

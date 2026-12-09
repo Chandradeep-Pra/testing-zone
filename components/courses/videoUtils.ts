@@ -36,8 +36,10 @@ export function isUnlocked(video: VideoItem) {
 }
 
 export function formatTime(value: number) {
-  if (!Number.isFinite(value)) return "0:00";
-  const minutes = Math.floor(value / 60);
+  if (!Number.isFinite(value) || value < 0) return "0:00";
+  const hours = Math.floor(value / 3600);
+  const minutes = Math.floor(value / 60) % 60;
   const seconds = Math.floor(value % 60);
+  if (hours) return `${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }

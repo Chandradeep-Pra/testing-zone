@@ -1,173 +1,40 @@
 "use client";
+import { useState } from "react";
+import { LockKeyhole, Search, Video } from "lucide-react";
+import type { VideoItem, VideoSection } from "./types";
+import { isUnlocked } from "./videoUtils";
+import { lessonPercent, type LessonProgress } from "./courseProgress";
+import ProgressRing from "./ProgressRing";
 
-import { ArrowLeft, BookOpenCheck, ChevronDown, ChevronRight, LockKeyhole, Search, Video } from "lucide-react";
-import type { VideoItem, VideoSection } from "@/components/courses/types";
-import { getThumbnail, isUnlocked, prettifyTitle } from "@/components/courses/videoUtils";
-import { LessonRowsSkeleton } from "@/components/courses/CourseSkeleton";
-
-type CourseSidebarProps = {
-  error: string;
-  expandedSectionIds: string[];
-  filteredSections: VideoSection[];
-  libraryLoading: boolean;
-  onQueryChange: (query: string) => void;
-  onBackToFolders: () => void;
-  onSectionSelect: (section: VideoSection) => void;
-  onVideoClick: (video: VideoItem) => void;
-  playingId: string | null;
-  query: string;
-  selectedVideoId?: string;
-  totalVideos: number;
-  unlockedVideos: number;
+type Props = {
+  section: VideoSection; progress: Map<string, LessonProgress>;
+  progressLoading?: boolean; progressError?: boolean; onRetryProgress?: () => void;
+  selectedVideoId?: string; playingId?: string | null; onVideoClick: (video: VideoItem) => void;
 };
-
-export default function CourseSidebar({
-  error,
-  expandedSectionIds,
-  filteredSections,
-  libraryLoading,
-  onBackToFolders,
-  onQueryChange,
-  onSectionSelect,
-  onVideoClick,
-  playingId,
-  query,
-  selectedVideoId,
-  totalVideos,
-  unlockedVideos,
-}: CourseSidebarProps) {
-  return (
-    <aside className="urologics-panel flex max-h-[46vh] min-h-0 flex-col overflow-hidden p-3 lg:max-h-none">
-      <div className="mb-3 flex items-center justify-between gap-3 px-1">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">
-            <BookOpenCheck className="h-3.5 w-3.5" />
-            Videos
-          </div>
-          <p className="mt-2 text-xs text-[var(--text-secondary)]">
-            {unlockedVideos}/{totalVideos} unlocked
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onBackToFolders}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text-secondary)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)]"
-          aria-label="Back to video folders"
-          title="Back to video folders"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="relative mb-3">
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--accent-strong)]" />
-        <input
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          aria-label="Search courses and lessons"
-          placeholder="Search courses and lessons"
-          className="urologics-input h-11 pl-11 text-sm"
-        />
-      </div>
-
-      <div className="urologics-thin-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-        {libraryLoading ? (
-          <div className="rounded-[22px] bg-[var(--accent-soft)] p-4">
-            <LessonRowsSkeleton />
-          </div>
-        ) : error && filteredSections.length === 0 ? (
-          <div className="rounded-[22px] border border-red-100 bg-red-50 p-4 text-sm text-red-700">
-            {error}
-          </div>
-        ) : filteredSections.length === 0 ? (
-          <div className="rounded-[22px] bg-[var(--accent-soft)] p-4 text-sm text-[var(--text-secondary)]">
-            No videos found.
-          </div>
-        ) : (
-          filteredSections.map((section) => {
-            const expanded = expandedSectionIds.includes(section.id);
-            const lockedCount = section.videos.filter((video) => !isUnlocked(video)).length;
-
-            return (
-              <div key={section.id} className="rounded-[22px] border border-[var(--border)] bg-[var(--surface)]">
-                <button
-                  type="button"
-                  onClick={() => onSectionSelect(section)}
-                  className="flex w-full items-center gap-3 px-3 py-3 text-left"
-                >
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-strong)]">
-                    {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
-                      {prettifyTitle(section.title)}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-[var(--text-tertiary)]">
-                      {section.videoCount} lessons{lockedCount ? ` | ${lockedCount} locked` : ""}
-                    </span>
-                  </span>
-                </button>
-
-                {expanded ? (
-                  <div className="space-y-1 border-t border-[var(--border)] p-2">
-                    {section.videos.map((video) => {
-                      const unlocked = isUnlocked(video);
-                      const selected = selectedVideoId === video.id;
-                      const thumbnail = getThumbnail(video);
-
-                      return (
-                        <button
-                          key={video.id}
-                          type="button"
-                          onClick={() => onVideoClick(video)}
-                          title={!unlocked ? "Preview this lesson in available course plans" : undefined}
-                          className={`relative flex w-full items-start gap-3 rounded-[18px] px-3 py-2.5 text-left transition ${
-                            selected
-                              ? "bg-[var(--accent)] text-[var(--accent-text)]"
-                              : "hover:bg-[var(--accent-soft)]"
-                          }`}
-                        >
-                          <span className="relative h-14 w-20 shrink-0 overflow-hidden rounded-2xl bg-[var(--accent-soft)] sm:h-12 sm:w-16 sm:rounded-sm">
-                            {thumbnail ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={thumbnail} alt="" className="h-full w-full object-cover" />
-                            ) : (
-                              <span className="grid h-full w-full place-items-center text-[var(--accent-strong)]">
-                                <Video className="h-5 w-5" />
-                              </span>
-                            )}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span
-                              className={`line-clamp-2 text-sm font-medium leading-5 ${
-                                selected ? "text-[var(--accent-text)]" : "text-[var(--text-primary)]"
-                              }`}
-                            >
-                              {video.title}
-                            </span>
-                            <span
-                              className={`mt-1 block text-[11px] ${
-                                selected ? "text-white/70" : "text-[var(--text-tertiary)]"
-                              }`}
-                            >
-                              {playingId === video.id ? "Opening..." : unlocked ? "Available" : "Preview in plans"}
-                            </span>
-                          </span>
-                          {!unlocked ? (
-                            <span className="absolute bottom-2 right-2 grid h-6 w-6 place-items-center rounded-full bg-[var(--surface-raised)] text-[var(--accent-strong)] shadow-[0_4px_12px_var(--shadow-soft)]">
-                              <LockKeyhole className="h-3.5 w-3.5" />
-                            </span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })
-        )}
-      </div>
-    </aside>
-  );
+export default function CourseSidebar({ section, progress, progressLoading, progressError, onRetryProgress, selectedVideoId, playingId, onVideoClick }: Props) {
+  const [query, setQuery] = useState("");
+  const completed = section.videos.filter(video => progress.get(video.id)?.completed).length;
+  const percentage = section.videos.length ? Math.floor(section.videos.reduce((sum, video) => sum + lessonPercent(progress.get(video.id)), 0) / section.videos.length) : 0;
+  const videos = section.videos.filter(video => video.title.toLowerCase().includes(query.trim().toLowerCase()));
+  return <div className="flex h-full min-h-0 flex-col text-[var(--text-primary)]">
+    <div className="shrink-0 border-b border-[var(--border)] px-5 pb-5 pt-4">
+      <div className="flex items-baseline gap-2"><span className="text-3xl font-bold tracking-tight tabular-nums">{progressLoading || progressError ? "--" : `${percentage}%`}</span><span className="text-sm text-[var(--text-secondary)]">complete</span></div>
+      <progress aria-label="Course completion" value={percentage} max={100} className="course-progress mt-3 h-2 w-full" />
+      {progressLoading && <p className="mt-2 text-xs text-[var(--text-secondary)]">Loading your progress...</p>}
+      {progressError && <button onClick={onRetryProgress} className="mt-2 text-left text-xs underline">Progress unavailable. Retry</button>}
+      <label className="relative mt-4 block"><Search size={16} aria-hidden="true" className="absolute left-3 top-3 text-[var(--text-secondary)]" /><input type="search" aria-label="Search lessons in this course" placeholder="Search lessons" value={query} onChange={event => setQuery(event.target.value)} className="urologics-input h-10 pl-9 text-sm" /></label>
+    </div>
+    <div className="shrink-0 border-b border-[var(--border)] px-5 py-4"><h2 className="text-sm font-semibold">{section.title}</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">{progressLoading || progressError ? `${section.videos.length} lessons` : `${completed} of ${section.videos.length} complete`}</p></div>
+    <nav aria-label="Course lessons" className="urologics-thin-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {videos.map(video => {
+        const selected = video.id === selectedVideoId;
+        const status = progress.get(video.id);
+        return <button key={video.id} type="button" onClick={() => onVideoClick(video)} aria-current={selected ? "true" : undefined} className={`flex w-full items-start gap-3 border-b border-l-[3px] border-b-[var(--border)] px-4 py-4 text-left transition-colors ${selected ? "border-l-[var(--accent)] bg-[var(--accent-soft)]" : "border-l-transparent hover:bg-[var(--surface-muted)]"}`}>
+          <ProgressRing progress={status} selected={selected} />
+          <span className="min-w-0 flex-1"><span className={`block text-sm leading-5 ${selected ? "font-semibold" : "font-medium"}`}>{video.title}</span><span className="mt-1.5 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">{!isUnlocked(video) ? <LockKeyhole size={13} aria-hidden="true" /> : <Video size={13} aria-hidden="true" />}{playingId === video.id ? "Opening..." : !isUnlocked(video) ? "Locked lesson" : status?.completed ? "Completed" : lessonPercent(status) > 0 ? `${Math.round(lessonPercent(status))}% watched` : "Not started"}{selected && playingId !== video.id && <span className="ml-auto text-[var(--accent-strong)]">Selected</span>}</span></span>
+        </button>;
+      })}
+      {!videos.length && <p className="p-5 text-sm text-[var(--text-secondary)]">{query ? "No lessons match your search." : "No lessons in this course yet."}</p>}
+    </nav>
+  </div>;
 }

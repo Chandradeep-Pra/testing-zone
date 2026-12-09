@@ -23,6 +23,10 @@ function renderPlayer(provider, player = {}) {
     'lucide-react': new Proxy({}, { get: (_, name) => name }),
     '@/components/courses/videoUtils': { formatTime: String, getThumbnail: () => 'poster.jpg', getYoutubeEmbedUrl: url => url },
     '@/lib/app-path': { appPath: path => `/web${path}` },
+    './videoUtils': { formatTime: String, getThumbnail: () => 'poster.jpg', getYoutubeEmbedUrl: url => url },
+    './useLessonProgress': { useLessonProgress() {} },
+    './LessonSheet': { default: () => null },
+    '@/lib/client/signedPlayback': { attachSignedPlayback() {} },
   };
   const exports = {};
   const code = ts.transpileModule(fs.readFileSync('components/courses/ModernVideoPlayer.tsx', 'utf8'), {
@@ -64,7 +68,8 @@ test('YouTube remains an iframe', () => {
 test('rejected play leaves playback paused and exposes a retry message', async () => {
   const { nodes, states } = renderPlayer('storage', { paused: true, play: async () => { throw new Error('NotAllowedError'); } });
   await nodes.find(node => node.props?.['aria-label'] === 'Play').props.onClick();
-  assert.equal(states[0], false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(states[3], false);
   assert.equal(states.at(-2), false);
   assert.match(states.at(-1), /Press Play/);
 });
@@ -72,7 +77,7 @@ test('rejected play leaves playback paused and exposes a retry message', async (
 test('media errors stop buffering and expose recovery text', () => {
   const { nodes, states } = renderPlayer('storage');
   nodes.find(node => node.type === 'video').props.onError();
-  assert.equal(states[0], false);
+  assert.equal(states[3], false);
   assert.equal(states.at(-2), false);
   assert.match(states.at(-1), /Select the lesson again/);
 });

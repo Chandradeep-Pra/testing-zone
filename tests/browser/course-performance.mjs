@@ -82,9 +82,14 @@ try {
     // Development Strict Mode may remount the library subscription once.
     assert.ok(calls.library >= 1 && calls.library <= 2);
     await page.screenshot({ path: path.join(artifacts, `courses-${width}.png`), fullPage: true });
-    await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('Test course')).click());
+    await page.evaluate(() => [...document.querySelectorAll('a')].find(link => link.textContent.includes('Test course')).click());
+    await page.waitForFunction(() => location.pathname.includes('/courses/test-course--section'));
+    if (width === 390) {
+      await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.includes('Lesson contents')));
+      await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('Lesson contents')).click());
+    }
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.includes('Lecture two')));
-    await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('Lecture two')).click());
+    await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('Lecture two') && button.getClientRects().length).click());
     await page.waitForFunction(() => [...document.querySelectorAll('[role="status"]')].some(node => node.textContent.includes('Loading video')));
     await page.waitForFunction(() => document.querySelector('video')?.src.includes('two.webm'));
     await new Promise(resolve => setTimeout(resolve, 1000));

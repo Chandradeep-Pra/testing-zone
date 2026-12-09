@@ -1,7 +1,7 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "urologics-testing-zone-theme";
 const THEME_CHANGED_EVENT = "urologics:theme-changed";
@@ -13,29 +13,30 @@ function getInitialTheme() {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-export default function ThemeToggle() {
-  const [theme, setTheme] = useState<"light" | "dark">(() => getInitialTheme() as "light" | "dark");
+function subscribeTheme(notify: () => void) {
+  const syncStorage = (event: StorageEvent) => { if (event.key === STORAGE_KEY) notify(); };
+  window.addEventListener(THEME_CHANGED_EVENT, notify);
+  window.addEventListener("storage", syncStorage);
+  return () => {
+    window.removeEventListener(THEME_CHANGED_EVENT, notify);
+    window.removeEventListener("storage", syncStorage);
+  };
+}
+
+export function useTheme() {
+  const theme = useSyncExternalStore(subscribeTheme, getInitialTheme, () => "light");
 
   useEffect(() => {
     document.body.classList.toggle("dark", theme === "dark");
   }, [theme]);
+  return theme;
+}
 
-  useEffect(() => {
-    const syncTheme = () => setTheme(getInitialTheme() as "light" | "dark");
-    const syncStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY) syncTheme();
-    };
-    window.addEventListener(THEME_CHANGED_EVENT, syncTheme);
-    window.addEventListener("storage", syncStorage);
-    return () => {
-      window.removeEventListener(THEME_CHANGED_EVENT, syncTheme);
-      window.removeEventListener("storage", syncStorage);
-    };
-  }, []);
+export default function ThemeToggle() {
+  const theme = useTheme();
 
   function toggleTheme() {
     const nextTheme = theme === "dark" ? "light" : "dark";
-    setTheme(nextTheme);
     window.localStorage.setItem(STORAGE_KEY, nextTheme);
     document.body.classList.toggle("dark", nextTheme === "dark");
     window.dispatchEvent(new Event(THEME_CHANGED_EVENT));

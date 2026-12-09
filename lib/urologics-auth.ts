@@ -24,6 +24,14 @@ export type UrologicsUser = {
   medicalInstitution?: string | null;
 };
 
+type SessionCredentials = Pick<UrologicsUser, "uid" | "email" | "idToken" | "refreshToken" | "expiresAt"> & { name?: string };
+
+export class EmailVerificationRequired extends Error {
+  constructor() {
+    super("Verify your email to continue.");
+  }
+}
+
 type FirebasePasswordResponse = {
   localId: string;
   email?: string;
@@ -114,17 +122,18 @@ export function getStoredAuth(): UrologicsUser | null {
 }
 
 async function fetchUrologicsAccess(idToken: string): Promise<UrologicsAccessResponse | null> {
-    const response = await fetch(appPath("/api/urologics/access"), {
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-      },
-    });
-
-    if (!response.ok) {
-      throw Object.assign(new Error("Unable to load account access. Please try again."), { status: response.status });
+  const response = await fetch(appPath("/api/urologics/access"), {
+    headers: { Authorization: `Bearer ${idToken}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    if (response.status === 403) {
+      const body = await response.json().catch(() => null);
+      if (body?.code === "EMAIL_VERIFICATION_REQUIRED") throw new EmailVerificationRequired();
     }
-
-    return (await response.json()) as UrologicsAccessResponse;
+    throw Object.assign(new Error("Unable to load account access. Please try again."), { status: response.status });
+  }
+  return (await response.json()) as UrologicsAccessResponse;
 }
 
 async function buildUserFromAuth(params: {
@@ -194,15 +203,14 @@ export async function signInWithEmailPassword(email: string, password: string) {
     throw new Error(payload.error?.message || "Unable to sign in.");
   }
 
-  return buildUserFromAuth({
-    version,
+  return restoreStoredAuth({
     uid: payload.localId,
     email: payload.email || email,
-    displayName: payload.displayName,
+    name: payload.displayName,
     idToken: payload.idToken,
     refreshToken: payload.refreshToken,
-    expiresIn: payload.expiresIn,
-  });
+    expiresAt: toExpiresAt(payload.expiresIn),
+  }, version);
 }
 
 export function refreshStoredAuth(user: UrologicsUser): Promise<UrologicsUser> {
@@ -216,7 +224,7 @@ export function refreshStoredAuth(user: UrologicsUser): Promise<UrologicsUser> {
   return request;
 }
 
-async function restoreStoredAuth(user: UrologicsUser, version: number) {
+async function restoreStoredAuth(user: SessionCredentials, version: number) {
   if (user.expiresAt > Date.now() + REFRESH_MARGIN_MS) {
     try {
       return await buildUserFromAuth({
@@ -230,7 +238,7 @@ async function restoreStoredAuth(user: UrologicsUser, version: number) {
         version,
       });
     } catch (error) {
-      if ((error as { status?: number }).status !== 401) throw error;
+      if (!(error instanceof EmailVerificationRequired) && (error as { status?: number }).status !== 401) throw error;
     }
   }
   const apiKey = requireFirebaseApiKey();
@@ -252,15 +260,28 @@ async function restoreStoredAuth(user: UrologicsUser, version: number) {
     throw new Error(payload.error?.message || "Session expired. Please sign in again.");
   }
 
-  return buildUserFromAuth({
-    version,
-    uid: payload.user_id,
-    email: user.email,
-    displayName: user.name,
-    idToken: payload.id_token,
-    refreshToken: payload.refresh_token,
-    expiresIn: payload.expires_in,
-  });
+  try {
+    return await buildUserFromAuth({
+      version,
+      uid: payload.user_id,
+      email: user.email,
+      displayName: user.name,
+      idToken: payload.id_token,
+      refreshToken: payload.refresh_token,
+      expiresIn: payload.expires_in,
+    });
+  } catch (error) {
+    if (version !== authVersion) throw new Error("Account changed while restoring the session.");
+    if (error instanceof EmailVerificationRequired) {
+      // Keep the rotated credentials so the next check can request current claims.
+      saveAuth({
+        uid: payload.user_id, email: user.email, name: user.name || getFallbackName(user.email),
+        idToken: payload.id_token, refreshToken: payload.refresh_token, expiresAt: 0,
+        tier: "guest", activeCourseIds: [], profileImageUrl: null,
+      });
+    }
+    throw error;
+  }
 }
 
 export async function updateAccountPassword(user: UrologicsUser, password: string) {

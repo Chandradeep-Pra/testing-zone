@@ -26,7 +26,10 @@ export async function forwardUrologicsJson(req: Request, path: string) {
   if (authHeader) requestHeaders.set("Authorization", authHeader);
   const requestId = req.headers.get("x-request-id");
   if (requestId) requestHeaders.set("x-request-id", requestId);
+  if (req.method === "POST") requestHeaders.set("Content-Type", "application/json");
   const response = await fetch(upstream, {
+    method: req.method,
+    body: req.method === "POST" ? await req.text() : undefined,
     headers: requestHeaders,
     signal: req.signal,
     cache: "no-store",

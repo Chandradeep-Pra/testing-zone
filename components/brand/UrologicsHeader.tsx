@@ -4,20 +4,24 @@ import { useEffect, useRef, useState } from "react";
 import AuthStatus from "@/components/auth/AuthStatus";
 import UrologicsBrand from "@/components/brand/UrologicsBrand";
 import UrologicsNav, { NAV_ITEMS } from "@/components/brand/UrologicsNav";
-import ThemeToggle from "@/components/theme/ThemeToggle";
+import ThemeToggle, { useTheme } from "@/components/theme/ThemeToggle";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 
 type UrologicsHeaderProps = {
   current?: string;
   product?: string;
   tag?: string;
+  courseTitle?: string;
 };
 
 export default function UrologicsHeader({
   current,
   product = "Platform",
   tag = "AI Viva, Mocks, and Grand Mocks",
+  courseTitle,
 }: UrologicsHeaderProps) {
+  useTheme();
   const [showHeader, setShowHeader] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const lastScrollYRef = useRef(0);
@@ -48,6 +52,12 @@ export default function UrologicsHeader({
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
+
+  if (courseTitle !== undefined) return <header className="course-header sticky top-0 z-30 flex min-h-16 shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-3 sm:px-5">
+    <Link href="/courses" aria-label="Back to courses" className="flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]"><ArrowLeft size={19} /><span className="hidden sm:inline">Courses</span></Link>
+    <span className="min-w-0 flex-1 truncate border-l border-[var(--border)] pl-3 text-sm font-semibold text-[var(--text-primary)] sm:text-base" title={courseTitle}>{courseTitle}</span>
+    <AuthStatus />
+  </header>;
 
   return (
     <>

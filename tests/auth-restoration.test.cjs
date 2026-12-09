@@ -77,3 +77,58 @@ test('logout prevents an outstanding restore from writing credentials back', asy
   await assert.rejects(pending, /Account changed/);
   assert.equal(stored.has('urologics-testing-zone-auth'), false);
 });
+
+const verificationDenied = () => Response.json({ code: 'EMAIL_VERIFICATION_REQUIRED' }, { status: 403 });
+
+test('website handoff with stale verification refreshes once before opening the paid portal', async () => {
+  const calls = [];
+  const { auth } = loadAuth(async (url, options) => {
+    if (url.includes('securetoken')) { calls.push('refresh'); return refreshed(); }
+    calls.push(options.headers.Authorization);
+    return options.headers.Authorization === 'Bearer valid' ? verificationDenied() : profile();
+  });
+  const result = await auth.refreshStoredAuth(user());
+  assert.equal(result.tier, 'paid');
+  assert.equal(result.idToken, 'new');
+  assert.deepEqual(calls, ['Bearer valid', 'refresh', 'Bearer new']);
+});
+
+test('still unverified stops after one refresh and a later check uses the rotated token', async () => {
+  let verified = false;
+  const refreshTokens = [];
+  const { auth, stored } = loadAuth(async (url, options) => {
+    if (url.includes('securetoken')) {
+      refreshTokens.push(options.body.get('refresh_token'));
+      return refreshed();
+    }
+    return verified ? profile() : verificationDenied();
+  });
+  await assert.rejects(auth.refreshStoredAuth(user()), auth.EmailVerificationRequired);
+  assert.deepEqual(refreshTokens, ['refresh']);
+  const waiting = auth.getStoredAuth();
+  assert.equal(waiting.email, user().email);
+  assert.equal(waiting.expiresAt, 0);
+  assert.equal(stored.has('urologics-auth-logged-out'), false);
+  verified = true;
+  assert.equal((await auth.refreshStoredAuth(waiting)).tier, 'paid');
+  assert.deepEqual(refreshTokens, ['refresh', 'new-refresh']);
+});
+
+test('other forbidden access does not enter verification or retry', async () => {
+  let calls = 0;
+  const { auth } = loadAuth(async () => { calls++; return Response.json({ code: 'OTHER' }, { status: 403 }); });
+  await assert.rejects(auth.refreshStoredAuth(user()), error =>
+    error.status === 403 && !(error instanceof auth.EmailVerificationRequired));
+  assert.equal(calls, 1);
+});
+
+test('invalid password does not retry or save a verification session', async () => {
+  let calls = 0;
+  const { auth, stored } = loadAuth(async () => {
+    calls++;
+    return Response.json({ error: { message: 'INVALID_LOGIN_CREDENTIALS' } }, { status: 400 });
+  });
+  await assert.rejects(auth.signInWithEmailPassword('user@example.test', 'incorrect'), /INVALID_LOGIN_CREDENTIALS/);
+  assert.equal(calls, 1);
+  assert.equal(stored.size, 0);
+});
