@@ -8,6 +8,81 @@ const LOGOUT_FLAG_KEY = "urologics-auth-logged-out";
 const REFRESH_MARGIN_MS = 60_000;
 const pendingRestores = new Map<string, Promise<UrologicsUser>>();
 let authVersion = 0;
+const pendingVerificationSends = new Map<string, Promise<{ sent: boolean; retryAfter: number }>>();
+const verificationSentAt = new Map<string, number>();
+
+export function verificationResendSeconds(uid: string): number {
+  let lastSent = verificationSentAt.get(uid) || 0;
+  try {
+    lastSent = Math.max(lastSent, Number(window.sessionStorage.getItem(`urologics:verification-sent:${uid}`)) || 0);
+  } catch { /* The in-memory cooldown still works when browser storage is unavailable. */ }
+  const remaining = Math.ceil((60_000 - (Date.now() - lastSent)) / 1000);
+  return remaining > 0 && remaining <= 60 ? remaining : 0;
+}
+
+function verificationSendError(code?: string): string {
+  if (code === "TOO_MANY_ATTEMPTS_TRY_LATER" || code === "QUOTA_EXCEEDED") {
+    return "Too many email requests. Please wait a few minutes before trying again.";
+  }
+  if (["INVALID_ID_TOKEN", "TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN"].includes(code || "")) {
+    return "Your session has expired. Use another account to sign in again, then request a new verification email.";
+  }
+  return "We couldn't send the verification email. Check your connection and try again.";
+}
+
+export function sendVerificationEmail(expectedUid: string): Promise<{ sent: boolean; retryAfter: number }> {
+  const pending = pendingVerificationSends.get(expectedUid);
+  if (pending) return pending;
+  const request = (async () => {
+    const version = authVersion;
+    const original = getStoredAuth();
+    if (!original || original.uid !== expectedUid) throw new Error("Your account changed. Please sign in again.");
+    const remaining = verificationResendSeconds(expectedUid);
+    if (remaining > 0) return { sent: false, retryAfter: remaining };
+    // Verification sessions deliberately have expiresAt=0. Refresh Firebase
+    // directly; sending must not depend on access to the verified-only portal.
+    let current = original;
+    const apiKey = requireFirebaseApiKey();
+    if (current.expiresAt <= Date.now() + REFRESH_MARGIN_MS) {
+      let response: Response;
+      try {
+        response = await fetch(`https://securetoken.googleapis.com/v1/token?key=${apiKey}`, {
+          method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: current.refreshToken }),
+        });
+      } catch { throw new Error(verificationSendError()); }
+      const payload = await response.json().catch(() => null) as (FirebaseRefreshResponse & { error?: { message?: string } }) | null;
+      if (!response.ok) throw new Error(verificationSendError(payload?.error?.message));
+      if (!payload?.id_token || !payload.refresh_token || payload.user_id !== original.uid) {
+        throw new Error("Your session could not be refreshed. Please sign in again.");
+      }
+      if (version !== authVersion || getStoredAuth()?.uid !== original.uid) throw new Error("Your account changed. Please sign in again.");
+      current = { ...original, idToken: payload.id_token, refreshToken: payload.refresh_token, expiresAt: 0 };
+      saveAuth(current);
+    }
+    if (version !== authVersion || getStoredAuth()?.uid !== expectedUid) throw new Error("Your account changed. Please sign in again.");
+    let response: Response;
+    try {
+      response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${apiKey}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestType: "VERIFY_EMAIL", idToken: current.idToken }),
+      });
+    } catch { throw new Error(verificationSendError()); }
+    const payload = await response.json().catch(() => null) as { email?: string; error?: { message?: string } } | null;
+    if (!response.ok) throw new Error(verificationSendError(payload?.error?.message));
+    if (!payload?.email) throw new Error(verificationSendError());
+    if (version !== authVersion || getStoredAuth()?.uid !== expectedUid) throw new Error("Your account changed. Please sign in again.");
+    const sentAt = Date.now();
+    verificationSentAt.set(expectedUid, sentAt);
+    try { window.sessionStorage.setItem(`urologics:verification-sent:${expectedUid}`, String(sentAt)); }
+    catch { /* Keep the in-memory cooldown. */ }
+    return { sent: true, retryAfter: 60 };
+  })().finally(() => {
+    if (pendingVerificationSends.get(expectedUid) === request) pendingVerificationSends.delete(expectedUid);
+  });
+  pendingVerificationSends.set(expectedUid, request);
+  return request;
+}
 
 export type UrologicsUser = {
   uid: string;

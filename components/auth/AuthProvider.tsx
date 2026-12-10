@@ -19,6 +19,7 @@ import {
 } from "@/lib/urologics-auth";
 import { appPath } from "@/lib/app-path";
 import { usePathname } from "next/navigation";
+import { EmailVerificationScreen } from "./EmailVerificationScreen";
 
 const UROLOGICS_HOME_URL = "https://urologics.co.uk";
 
@@ -36,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UrologicsUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
+  const [verificationUid, setVerificationUid] = useState<string | null>(null);
   const [checkMessage, setCheckMessage] = useState("");
   const [checkAttempt, setCheckAttempt] = useState(0);
   const pathname = usePathname();
@@ -46,6 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!(error instanceof EmailVerificationRequired) || !stored) return false;
     setUser(null);
     setVerificationEmail(stored.email);
+    setVerificationUid(stored.uid);
     return true;
   }, []);
 
@@ -151,26 +154,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [loading, refreshUser, signIn, signOut, user]
   );
 
-  if (verificationEmail && !publicPage) {
-    return (
-      <main className="grid min-h-dvh place-items-center px-4 py-8">
-        <section className="urologics-panel w-full max-w-md p-7" aria-labelledby="verify-heading">
-          <h1 id="verify-heading" className="text-2xl font-semibold">Verify your email to continue</h1>
-          <p className="mt-3 text-sm leading-6">
-            Open the verification link sent to <strong className="break-all">{verificationEmail}</strong>, then return here.
-          </p>
-          <p role="status" className="mt-3 text-sm">{checkMessage}</p>
-          <div className="mt-5 flex flex-wrap items-center gap-4">
-            <button type="button" className="urologics-button-primary" disabled={loading} onClick={() => {
-              setCheckMessage("");
-              setLoading(true);
-              setCheckAttempt(value => value + 1);
-            }}>{loading ? "Checking…" : "I’ve verified"}</button>
-            <button type="button" className="text-sm underline" onClick={signOut}>Use another account</button>
-          </div>
-        </section>
-      </main>
-    );
+  if (verificationEmail && verificationUid && !publicPage) {
+    return <EmailVerificationScreen key={verificationUid} uid={verificationUid} email={verificationEmail}
+      checking={loading} checkMessage={checkMessage} onSignOut={signOut} onCheck={() => {
+        setCheckMessage("");
+        setLoading(true);
+        setCheckAttempt(value => value + 1);
+      }} />;
   }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
