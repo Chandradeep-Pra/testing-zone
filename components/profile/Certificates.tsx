@@ -7,12 +7,12 @@ import { writeStudentJson } from "@/lib/client/writeStudentJson";
 import { Award as AwardIcon, LockKeyhole } from "lucide-react";
 const path = "/api/urologics/me/certificates";
 type Award = {id:string; kind:"course"|"mock"; sourceId:string; title:string; issuedAt:string; rank:number|null; delivery:string};
-type Course = {courseId:string; title:string; lastVideoId:string|null; remaining:number; eligible:boolean; endsAt:string};
+type Course = {courseId:string; title:string; lastVideoId:string|null; remaining:number; eligible:boolean; endsAt:string|null};
 type Records = {certificates:Award[]; courses:Course[]};
 function reason(course: Course) {
   if (!course.lastVideoId) return "No course videos are available.";
   if (course.remaining) return `${course.remaining} video${course.remaining === 1 ? "" : "s"} remaining`;
-  return "Available after " + new Date(course.endsAt).toLocaleString();
+  return course.endsAt ? "Available when access ends on " + new Date(course.endsAt).toLocaleDateString() + " or all videos are completed." : "Complete all course videos to receive your certificate.";
 }
 export default function Certificates({videoId, courseVideoIds, completedLessons = 0, totalLessons = 0, progressUnavailable = false}:{videoId?:string; courseVideoIds?:string[]; completedLessons?:number; totalLessons?:number; progressUnavailable?:boolean}) {
   const {user} = useAuth();
@@ -46,7 +46,7 @@ export default function Certificates({videoId, courseVideoIds, completedLessons 
     {courseVideoIds && <div className="flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-5 sm:flex-row sm:items-center sm:gap-5">
       <AwardIcon size={48} aria-hidden="true" className="shrink-0 text-[var(--accent-strong)]" />
       <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{awards.length ? "Your certificate is ready" : claims.some(c => c.eligible) ? "You’ve earned your certificate" : "Complete the course to earn a certificate"}</h3>
-        <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{!user ? "Sign in to save your progress and view certificate eligibility." : awards.length ? "Download your certificate of completion below." : "Complete all required lessons. Certificates become available when your enrollment period ends."}</p>
+        <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{!user ? "Sign in to save your progress and view certificate eligibility." : awards.length ? "Download your certificate of completion below." : "Your certificate is issued automatically when all course videos are completed or your enrollment period ends."}</p>
         <div className="mt-4 flex justify-between gap-3 text-xs text-[var(--text-secondary)]"><span>Lessons completed in this folder</span><span>{progressUnavailable ? "—" : completedLessons} of {totalLessons}</span></div>
         <progress aria-label="Certificate lesson completion" max={totalLessons || 1} value={completedLessons} className="course-progress mt-2 h-2 w-full" />
       </div>
@@ -61,7 +61,7 @@ export default function Certificates({videoId, courseVideoIds, completedLessons 
       {a.delivery !== "sent" && <button className="ml-3 underline" disabled={busy} onClick={() => void act({action:"retry-email",id:a.id})}>Retry email</button>}
     </div>)}
     {claims.map(c => <div key={c.courseId}><h3 className="font-semibold">{c.title}</h3>
-      <button className={button} disabled={busy || !c.eligible} onClick={() => void act({courseId:c.courseId})}>Get your certificate</button>
+      <button className={button} disabled={busy || !c.eligible} onClick={() => void act({courseId:c.courseId})}>Issue certificate now</button>
       {!c.eligible && <p className="mt-1 text-sm">{reason(c)}</p>}
     </div>)}
     {notice && <p role="status">{notice}</p>}
