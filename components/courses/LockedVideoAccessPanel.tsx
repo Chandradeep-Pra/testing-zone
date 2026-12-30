@@ -5,7 +5,7 @@ import type { VideoItem } from "./types";
 import { useLessonCourse } from "./LessonTests";
 
 export default function LockedVideoAccessPanel({video}:{video:VideoItem}) {
-  const query = useLessonCourse(video.id);
+  const query = useLessonCourse(video.id,video.sectionId);
   const course = query.data?.course;
   const plan = course?.plan;
   if (query.isPending) return <div role="status" aria-label="Loading course" className="h-72 animate-pulse rounded-3xl bg-[var(--surface-muted)]"/>;
@@ -16,8 +16,8 @@ export default function LockedVideoAccessPanel({video}:{video:VideoItem}) {
       <LockKeyhole aria-hidden size={19} className="mb-3 text-teal-300"/>
       <h2 className="max-w-[65%] break-words text-xl font-bold sm:text-3xl">{course?.title || video.title}</h2>
     </div>
-    {(course?.description || video.description) && <div><h3 className="mb-2 text-lg font-semibold">About the course</h3>
-      <p className="whitespace-pre-line text-sm leading-7 text-[var(--text-secondary)]">{course?.description || video.description}</p></div>}
+    {course?.description?.trim() && !/^Imported from Google Drive\b/i.test(course.description.trim()) && <div><h3 className="mb-2 text-lg font-semibold">About the course</h3>
+      <p className="whitespace-pre-line text-sm leading-7 text-[var(--text-secondary)]">{course.description}</p></div>}
     {!!course?.included?.length && <div><h3 className="mb-3 text-lg font-semibold">What’s included</h3>
       <ul className="grid gap-3 sm:grid-cols-2">{course.included.map(({text},i)=><li key={i} className="flex items-center gap-2 text-sm">
         <CheckCircle2 size={17} className="shrink-0 text-[var(--accent-strong)]"/>{text}</li>)}</ul></div>}

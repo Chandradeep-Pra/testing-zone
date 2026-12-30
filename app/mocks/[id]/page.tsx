@@ -1,4 +1,5 @@
 "use client";
+import { SaveItem } from "@/components/SavedItems";
 
 import { AlarmClock, Coffee, Flag, Send, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -482,6 +483,7 @@ export default function Page() {
                 <h1 className="mt-5 text-lg font-semibold leading-8 text-[var(--text-primary)] sm:mt-6 sm:text-xl">
                   {q.questionText}
                 </h1>
+                  <SaveItem type="mock-question" targetId={q.id} parentId={String(id)} title={q.questionText} />
 
                 {q?.questionImage && (
                   <button

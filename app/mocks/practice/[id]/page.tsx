@@ -1,4 +1,5 @@
 "use client";
+import { SaveItem } from "@/components/SavedItems";
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -8,7 +9,7 @@ import { accountQueryKey, readUrologicsJson } from "@/lib/client/urologicsQuery"
 import { appPath } from "@/lib/app-path";
 import { getStoredAuth, refreshStoredAuth, type UrologicsUser } from "@/lib/urologics-auth";
 
-type Question = {question:string;options:string[];correct_answer:string;image?:string;solution?:{explanation?:string;image?:string}[]};
+type Question = {id?:string;question:string;options:string[];correct_answer:string;image?:string;solution?:{explanation?:string;image?:string}[]};
 type Quiz = {title:string;durationMinutes:number;questions:Question[]};
 const action="min-h-11 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-text)] disabled:opacity-50";
 const secondary="min-h-11 text-sm font-semibold text-[var(--accent-strong)]";
@@ -26,12 +27,12 @@ export default function Practice() {
       {loading ? "Loading…" : !user ? "Sign in to start." : query.isPending ? "Loading test…" :
         query.isError ? <button className={action} onClick={()=>void query.refetch()}>Retry test</button> :
         !query.data.quiz.questions.length ? "No questions available." :
-        <Attempt key={user.uid+id} quiz={query.data.quiz} path={path} user={user}/>}
+        <Attempt id={id} key={user.uid+id} quiz={query.data.quiz} path={path} user={user}/>}
     </div>
   </main>;
 }
 
-function Attempt({quiz,path,user}:{quiz:Quiz;path:string;user:UrologicsUser}) {
+function Attempt({id,quiz,path,user}:{id:string;quiz:Quiz;path:string;user:UrologicsUser}) {
   const [index,setIndex]=useState(0);
   const [answers,setAnswers]=useState<Record<number,string>>({});
   const [state,setState]=useState<"active"|"saving"|"failed"|"review">("active");
@@ -72,6 +73,7 @@ function Attempt({quiz,path,user}:{quiz:Quiz;path:string;user:UrologicsUser}) {
       <span>{review ? score+"% · "+correctCount+"/"+questions.length : Math.floor(left/60)+":"+String(left%60).padStart(2,"0")}</span>
     </div>
     <p className="whitespace-pre-line">{current.question}</p>
+                  <SaveItem type="quiz-question" targetId={current.id || id+"-"+(index+1)} parentId={id} title={current.question} />
     {current.image && <img alt="Question illustration" className="max-h-80" src={current.image}/>}
     <div className="grid gap-3">{current.options.map((option,i)=>{
       const label=String.fromCharCode(65+i);

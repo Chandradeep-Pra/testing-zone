@@ -1,4 +1,5 @@
 "use client";
+import { SaveItem } from "@/components/SavedItems";
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -49,6 +50,7 @@ export default function CoursePage({ slug }: { slug: string }) {
         {selected && <div className="px-1 pb-5 pt-4 sm:pt-5">
           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]"><span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--surface-muted)] px-2 py-1.5"><Video size={13} />Video lesson</span><span>Lesson {section.videos.indexOf(selected) + 1} of {section.videos.length}</span>{progress.get(selected.id)?.completed && <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1.5 font-semibold text-[var(--accent-strong)]"><Check size={13} />Completed</span>}</div>
           <h1 className="mt-3 text-xl font-semibold leading-snug tracking-tight sm:text-2xl">{selected.title}</h1>
+                  <SaveItem type="video" targetId={selected.id} title={selected.title} />
         </div>}
         <button type="button" aria-haspopup="dialog" onClick={() => setSheetOpen(true)} className="mb-5 flex min-h-12 w-full items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold lg:hidden"><ListVideo size={18} className="text-[var(--accent-strong)]" />Lesson contents<span className="ml-auto text-xs font-normal text-[var(--text-secondary)]">{history.isError || (!!user && history.isPending) ? "—" : completed} / {section.videos.length}</span><ChevronRight size={16} /></button>
         {selected && isUnlocked(selected) && user ? <LessonTests key={selected.id} videoId={selected.id}>

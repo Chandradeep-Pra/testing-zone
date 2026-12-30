@@ -7,7 +7,7 @@ export const testLabel = (item:Mock) => ({chapter:"Chapter-wise",mock:"Mini Mock
 
 export function assessments(mocks:Mock[],quizzes:Quiz[]) {
   const linked = new Set(mocks.map(m=>m.quizId || m.quiz?.id || m.id));
-  const standalone = quizzes.filter(q=>q.type==="chapter" && !linked.has(q.id) && q.access?.allowed)
+  const standalone = quizzes.filter(q=>(q.type==="chapter" || groupOf(q)==="chapter") && !linked.has(q.id) && q.access?.allowed)
     .map(q=>({...q,standalone:true,questionCount:q.questionIds?.length}));
   return [...mocks,...standalone];
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 export const NAV_ITEMS = [
   { href: "/", label: "Overview" },
   { href: "/courses", label: "Courses" },
+  { href: "/my-space", label: "My Space" },
   { href: "/ai-viva/cases", label: "AI Viva" },
   { href: "/mocks", label: "Mocks" },
   { href: "/plans", label: "Plans" },

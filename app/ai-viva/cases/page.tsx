@@ -1,4 +1,5 @@
 "use client";
+import { SaveItem } from "@/components/SavedItems";
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -350,6 +351,7 @@ const VivaCasesPage: React.FC = () => {
                     <span className="inline-flex min-w-0 max-w-[62%] items-center truncate rounded-full border border-[var(--border)] bg-[var(--accent-soft)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--accent-strong)] sm:max-w-none sm:tracking-[0.22em]">
   {viva.case.level}
 </span>
+                  <SaveItem type="viva-case" targetId={viva.id} title={viva.case.title} />
                     <span className="shrink-0 text-xs font-medium uppercase tracking-[0.14em] text-[var(--text-secondary)] sm:tracking-[0.18em]">
   {viva.accessType === "public" || viva.access?.isPublic ? "Public" : isVivaAllowed(viva) ? "Included" : "Locked"}
 </span>

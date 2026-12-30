@@ -16,6 +16,7 @@ export type VideoItem = {
   effectiveAccessTier?: "free" | "paid";
   durationSeconds?: number;
   durationMinutes?: number;
+  testCount?: number;
   access?: VideoAccess;
 };
 
