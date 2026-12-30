@@ -1,54 +1,33 @@
-import { ArrowRight, LockKeyhole, Mail } from "lucide-react";
+"use client";
+import Link from "next/link";
+import { ArrowRight, CheckCircle2, LockKeyhole } from "lucide-react";
 import type { VideoItem } from "./types";
-const PRICING_URL = "https://urologics.co.uk/pricing";
-const COURSE_INQUIRY_MAIL = "mailto:ankitgoel042@gmail.com?subject=I%20want%20to%20inquire%20about%20your%20courses";
-export default function LockedVideoAccessPanel({ video }: { video: VideoItem }) {
-  return (
-    <div className="grid min-h-[520px] place-items-center rounded-[30px] border border-amber-200 bg-[radial-gradient(circle_at_top_left,rgba(245,158,11,0.18),transparent_36%),linear-gradient(135deg,var(--surface-raised),var(--surface-tint))] p-8 text-center shadow-[0_16px_40px_var(--shadow-soft)]">
-      <div className="max-w-2xl">
-        <div className="mx-auto grid h-20 w-20 place-items-center rounded-[28px] bg-amber-50 text-amber-700 shadow-[0_16px_40px_rgba(245,158,11,0.22)]">
-          <LockKeyhole className="h-10 w-10" />
-        </div>
-        <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
-          <VideoItemLabel />
-          Restricted content
-        </div>
-        <h2 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
-          {video.title}
-        </h2>
-        <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[var(--text-secondary)]">
-          Please purchase this course to access it&apos;s content, contact{" "}
-          <a
-            href={COURSE_INQUIRY_MAIL}
-            className="font-semibold text-[var(--accent-strong)] underline underline-offset-4"
-          >
-            ankitgoel042@gmail.com
-          </a>{" "}
-          to know more about this.
-        </p>
-        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-          <a
-            href={PRICING_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent-hover)]"
-          >
-            View Pricing Plans
-            <ArrowRight className="h-4 w-4" />
-          </a>
-          <a
-            href={COURSE_INQUIRY_MAIL}
-            className="inline-flex items-center justify-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-raised)] px-5 py-3 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent-soft)]"
-          >
-            <Mail className="h-4 w-4" />
-            Email Us
-          </a>
-        </div>
+import { useLessonCourse } from "./LessonTests";
+
+export default function LockedVideoAccessPanel({video}:{video:VideoItem}) {
+  const query = useLessonCourse(video.id);
+  const course = query.data?.course;
+  const plan = course?.plan;
+  if (query.isPending) return <div role="status" aria-label="Loading course" className="h-72 animate-pulse rounded-3xl bg-[var(--surface-muted)]"/>;
+  const image = ["kidneys","surgery","study"].includes(course?.banner || "") ? course?.banner : "kidneys";
+  return <section className="space-y-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
+    <div className="flex min-h-44 flex-col justify-center rounded-2xl bg-[#051824] bg-cover bg-center p-6 text-white sm:min-h-56"
+      style={{backgroundImage:"linear-gradient(90deg,#031520 0%,transparent 78%),url(https://urologics.co.uk/course-banners/"+image+".webp)"}}>
+      <LockKeyhole aria-hidden size={19} className="mb-3 text-teal-300"/>
+      <h2 className="max-w-[65%] break-words text-xl font-bold sm:text-3xl">{course?.title || video.title}</h2>
+    </div>
+    {(course?.description || video.description) && <div><h3 className="mb-2 text-lg font-semibold">About the course</h3>
+      <p className="whitespace-pre-line text-sm leading-7 text-[var(--text-secondary)]">{course?.description || video.description}</p></div>}
+    {!!course?.included?.length && <div><h3 className="mb-3 text-lg font-semibold">What’s included</h3>
+      <ul className="grid gap-3 sm:grid-cols-2">{course.included.map(({text},i)=><li key={i} className="flex items-center gap-2 text-sm">
+        <CheckCircle2 size={17} className="shrink-0 text-[var(--accent-strong)]"/>{text}</li>)}</ul></div>}
+    {query.isError && <button className="text-sm underline" onClick={()=>void query.refetch()}>Retry course details</button>}
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-5">
+      <h3 className="font-semibold">{plan?.name || "Get this course"}</h3>
+      <div className="flex items-center gap-4 text-sm font-semibold">
+        <Link href="/plans" className="text-[var(--accent-strong)]">See all plans</Link>
+        {plan && <Link href={"/plans?coursePlan="+encodeURIComponent(plan.id)} className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-3 text-[var(--accent-text)]">View plan <ArrowRight size={16}/></Link>}
       </div>
     </div>
-  );
-}
-
-function VideoItemLabel() {
-  return <LockKeyhole className="h-3.5 w-3.5" />;
+  </section>;
 }

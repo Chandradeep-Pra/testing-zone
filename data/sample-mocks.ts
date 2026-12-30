@@ -3,6 +3,9 @@ export type TimestampLike = {
 };
 
 export interface Mock {
+  category?: "chapter" | "mock" | "grand-mock";
+  standalone?: boolean;
+  quiz?: {id?:string};
   id: string;
   quizId?: string;
   title: string;

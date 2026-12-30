@@ -8,7 +8,6 @@ import {
   LockKeyhole,
   Search,
   ShieldCheck,
-  Stethoscope,
   TimerReset,
   Trophy,
 } from "lucide-react";
@@ -55,11 +54,8 @@ const isUserEntitledToMock = (mock: Mock): boolean => {
   return false;
 };
 
-const isChapterWiseTest = (mock: Mock): boolean =>
-  /chapter\s+wise\s+test/i.test(mock.title);
-
-const getMockKindLabel = (mock: Mock): string =>
-  isChapterWiseTest(mock) ? "Chapter wise test" : mock.type === "grand-mock" ? "Grand Mock" : "Mock";
+import { assessments, groupOf, testLabel as getMockKindLabel, type Quiz } from "@/lib/learning";
+import { readUrologicsJson } from "@/lib/client/urologicsQuery";
 
 // Elegant medical illustration in greenish light-greyish tones
 function MedicalNoMocksIllustration() {
@@ -181,8 +177,8 @@ export default function TodayMocksPage() {
       sessionStorage.removeItem(MOCK_LIST_RETURN_KEY);
       if (!saved || saved.candidate !== (user?.email || "")) return;
       if (typeof saved.search === "string") setSearch(saved.search);
-      if (["all", "grand-mock", "mock", "chapter-wise", "members"].includes(saved.typeFilter)) setTypeFilter(saved.typeFilter);
-      if (["all", "live", "grand-mock", "mock", "chapter-wise", "attended"].includes(saved.category)) setSelectedCategory(saved.category);
+      if (["all","live","attended","members"].includes(saved.typeFilter)) setTypeFilter(saved.typeFilter);
+      if (["all","grand-mock","mock","chapter-wise"].includes(saved.category)) setSelectedCategory(saved.category);
       if (Number.isFinite(saved.scrollY)) returnScroll.current = saved.scrollY;
     } catch { /* Browsing still works when session storage is unavailable. */ }
   }, [authLoading, user?.email]);
@@ -199,6 +195,7 @@ export default function TodayMocksPage() {
   useEffect(() => {
     if (authLoading) return;
 
+    let cancelled = false;
     const load = async () => {
       try {
         setLoading(true);
@@ -207,7 +204,10 @@ export default function TodayMocksPage() {
           throw new Error("Failed to fetch mocks");
         }
         const data = (await res.json()) as { mocks?: Mock[] };
-        const fetched = data.mocks || [];
+        const standalone = user ? await readUrologicsJson<{quizzes: Quiz[]}>("/api/urologics/learning/quizzes",user)
+          .catch(() => {if (!cancelled) toast.error("Chapter tests unavailable"); return {quizzes:[]};}) : {quizzes:[]};
+        if (cancelled) return;
+        const fetched = assessments(data.mocks || [], standalone.quizzes);
 
         // If remote API returns mocks, show them; otherwise load sample mocks if enabled
         if (fetched.length > 0) {
@@ -220,13 +220,14 @@ export default function TodayMocksPage() {
       } catch (err) {
         console.warn("Could not fetch remote mocks:", err);
         // Fall back gracefully to preview data if enabled, otherwise empty array
-        setMocks(ENABLE_SAMPLE_MOCKS ? SAMPLE_MOCKS : []);
+        if (!cancelled) setMocks(ENABLE_SAMPLE_MOCKS ? SAMPLE_MOCKS : []);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     void load();
+    return () => { cancelled = true; };
   }, [authLoading, user]);
 
   const liveMocks = useMemo(() => {
@@ -253,48 +254,18 @@ export default function TodayMocksPage() {
         getMockKindLabel(mock).toLowerCase().includes(searchLower) ||
         String(mock.quizId || "").toLowerCase().includes(searchLower);
 
-      const matchesType =
-        typeFilter === "all" ||
-        (typeFilter === "grand-mock" && mock.type === "grand-mock" && !isChapterWiseTest(mock)) ||
-        (typeFilter === "mock" && mock.type !== "grand-mock" && !isChapterWiseTest(mock)) ||
-        (typeFilter === "chapter-wise" && isChapterWiseTest(mock)) ||
+      const kind = groupOf(mock);
+      const matchesCategory = selectedCategory === "all" || selectedCategory === (kind === "chapter" ? "chapter-wise" : kind);
+      const start = getTimestamp(mock.startTime);
+      const end = getTimestamp(mock.endTime) || (start ? start + mock.durationMinutes * 60000 : 0);
+      const matchesType = typeFilter === "all" ||
+        (typeFilter === "live" && !!start && now >= start && now <= end) ||
+        (typeFilter === "attended" && mock.hasAttempted) ||
         (typeFilter === "members" && mock.accessType !== "public");
-
-      let matchesCategory = true;
-      if (selectedCategory === "live") {
-        const start = getTimestamp(mock.startTime);
-        const end = getTimestamp(mock.endTime) || (start ? start + mock.durationMinutes * 60 * 1000 : 0);
-        matchesCategory = Boolean(start && end && now >= start && now <= end);
-      } else if (selectedCategory === "grand-mock") {
-        matchesCategory = mock.type === "grand-mock" && !isChapterWiseTest(mock);
-      } else if (selectedCategory === "mock") {
-        matchesCategory = mock.type !== "grand-mock" && !isChapterWiseTest(mock);
-      } else if (selectedCategory === "chapter-wise") {
-        matchesCategory = isChapterWiseTest(mock);
-      } else if (selectedCategory === "attended") {
-        matchesCategory = Boolean(mock.hasAttempted);
-      }
 
       return matchesSearch && matchesType && matchesCategory;
     });
   }, [mocks, search, typeFilter, selectedCategory]);
-
-  const selectedCategoryLabel = useMemo(() => {
-    switch (selectedCategory) {
-      case "live":
-        return "Live Mock Sessions";
-      case "grand-mock":
-        return "Grand Mocks";
-      case "mock":
-        return "Standard Mocks";
-      case "chapter-wise":
-        return "Chapter wise test";
-      case "attended":
-        return "Attended Mock Sessions";
-      default:
-        return "All Mock Sessions";
-    }
-  }, [selectedCategory]);
 
   const progressPercent = useMemo(() => {
     if (mocks.length === 0) return 0;
@@ -305,6 +276,7 @@ export default function TodayMocksPage() {
   }, [attendedMocks.length, mocks.length]);
 
   const openMock = (mock: Mock) => {
+    if (mock.standalone) { router.push("/mocks/practice/"+encodeURIComponent(mock.id)); return; }
     if (!isUserEntitledToMock(mock)) {
       window.open(PRICING_URL, "_blank", "noopener,noreferrer");
       return;
@@ -371,70 +343,13 @@ export default function TodayMocksPage() {
         {/* Filter and Search Bar (matching AI Viva design system) */}
         <section className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 sm:mb-5 sm:p-4">
           <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
-            <button
-              type="button"
-              onClick={() => setSelectedCategory("all")}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                selectedCategory === "all"
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]"
-              }`}
-            >
-              All sessions
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedCategory("live")}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                selectedCategory === "live"
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]"
-              }`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
-                </span>
-                Live now {liveMocks.length > 0 ? `(${liveMocks.length})` : ""}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedCategory("grand-mock")}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                selectedCategory === "grand-mock"
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]"
-              }`}
-            >
-              Grand Mocks
-            </button>
-           
-            <button
-              type="button"
-              onClick={() => setSelectedCategory("chapter-wise")}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                selectedCategory === "chapter-wise"
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]"
-              }`}
-            >
-              Chapter wise test
-            </button>
-            {attendedMocks.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setSelectedCategory("attended")}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                  selectedCategory === "attended"
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]"
-                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]"
-                }`}
-              >
-                Attended ({attendedMocks.length})
+            {Object.entries({all:"All", "chapter-wise":"Chapter-wise", mock:"Mini Mocks", "grand-mock":"Grand Mocks"}).map(([key,label])=>(
+              <button key={key} type="button" aria-pressed={selectedCategory===key}
+                onClick={()=>setSelectedCategory(key)}
+                className="min-h-11 shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--accent)] aria-pressed:text-[var(--accent-text)]">
+                {label}
               </button>
-            ) : null}
+            ))}
           </div>
 
           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_190px]">
@@ -444,7 +359,7 @@ export default function TodayMocksPage() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search mocks by title, topic, or duration"
+                placeholder="Search tests"
                 aria-label="Search mock sessions"
                 className="urologics-input !py-2.5 !pl-9"
               />
@@ -453,15 +368,16 @@ export default function TodayMocksPage() {
               <Filter size={15} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[var(--text-tertiary)]" />
               <Select value={typeFilter} onValueChange={setTypeFilter}>
                 <SelectTrigger
-                  aria-label="Filter by type"
+                  aria-label="Filter sessions"
                   className="urologics-input !h-auto !rounded-2xl !border-[var(--border)] !bg-[var(--surface)] !px-4 !py-2.5 !pl-9 !pr-10 !text-base shadow-none focus-visible:!border-[var(--accent)] focus-visible:!bg-[var(--surface-raised)] focus-visible:!ring-4 focus-visible:!ring-[var(--focus)]"
                 >
                   <SelectValue placeholder="All Types" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Types</SelectItem>
-                  <SelectItem value="grand-mock">Grand Mocks</SelectItem>
-                  <SelectItem value="chapter-wise">Chapter wise test</SelectItem>
+                  <SelectItem value="all">All sessions</SelectItem>
+                  <SelectItem value="live">Live now ({liveMocks.length})</SelectItem>
+                  <SelectItem value="attended">Attempted ({attendedMocks.length})</SelectItem>
+                  <SelectItem value="members">Members only</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -509,19 +425,7 @@ export default function TodayMocksPage() {
             /* Clean greenish light-greyish medical empty state */
             <div className="rounded-[28px] border border-[var(--border)] bg-gradient-to-b from-[var(--surface-raised)] via-[var(--surface-tint)] to-[var(--surface)] p-8 text-center shadow-[0_16px_40px_var(--shadow-soft)] sm:p-12">
               <MedicalNoMocksIllustration />
-
-              <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--accent-soft)] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-strong)]">
-                <Stethoscope size={13} />
-                Clinical Portal
-              </div>
-
-              <h3 className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:text-3xl">
-                No Mocks Available
-              </h3>
-
-              <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-[var(--text-secondary)] sm:text-base sm:leading-8">
-                There are currently no mock sessions matching your active criteria. New clinical case sets and scheduled grand mocks will appear here soon.
-              </p>
+              <h3 className="mt-4 text-lg font-semibold text-[var(--text-primary)]">No tests found</h3>
 
               {(search || typeFilter !== "all" || selectedCategory !== "all") && (
                 <div className="mt-7 flex justify-center">
@@ -534,31 +438,20 @@ export default function TodayMocksPage() {
                     }}
                     className="urologics-button-secondary gap-2 !px-6 !py-2.5 text-xs font-semibold uppercase tracking-wider"
                   >
-                    Reset All Filters
+                    Clear filters
                   </button>
                 </div>
               )}
             </div>
           ) : (
             <div className="min-w-0">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent-strong)]">
-                    {selectedCategoryLabel}
-                  </p>
-                  <h2 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
-                    {filteredMocks.length} mock {filteredMocks.length === 1 ? "session" : "sessions"}
-                  </h2>
-                </div>
-              </div>
-
               <div className="grid min-w-0 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
                 {filteredMocks.map((mock) => {
                   const isEntitled = isUserEntitledToMock(mock);
 
                   return (
                     <article
-                      key={mock.id}
+                      key={(mock.standalone?"quiz":"mock")+mock.id}
                       className={`flex w-full min-w-0 max-w-full flex-col justify-between overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 shadow-[0_8px_22px_var(--shadow-soft)] transition sm:p-4 ${
                         isEntitled
                           ? "cursor-pointer hover:-translate-y-1 hover:border-[var(--accent)]"
@@ -577,7 +470,7 @@ export default function TodayMocksPage() {
                       <div className="min-w-0">
                         <div className="flex min-w-0 items-start justify-between gap-3">
                           <h2 className="min-w-0 line-clamp-2 break-words text-lg font-semibold text-[var(--text-primary)] sm:text-xl">
-                            {mock.title || "Grand Mock"}
+                            {mock.title || getMockKindLabel(mock)}
                           </h2>
                           <span
                             className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-strong)]"
@@ -588,11 +481,11 @@ export default function TodayMocksPage() {
                           </span>
                         </div>
 
-                        {isChapterWiseTest(mock) ? (
+                        {selectedCategory === "all" && (
                           <span className="mt-3 inline-flex rounded-full border border-[var(--border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-strong)]">
                             {getMockKindLabel(mock)}
                           </span>
-                        ) : null}
+                        )}
 
                         {/* Description — only shown when provided */}
                         {mock.description ? (
@@ -632,7 +525,7 @@ export default function TodayMocksPage() {
                             {isEntitled
                               ? mock.hasAttempted
                                 ? "Review Answers"
-                                : "Start Mock Session"
+                                : mock.standalone ? (mock.access?.mode === "preview" ? "Preview" : "Start test") : "Start mock"
                               : mock.access?.reason || "Locked (Members Only)"}
                             {!isEntitled ? <LockKeyhole size={16} /> : !mock.hasAttempted ? <ArrowRight size={16} /> : null}
                           </button>

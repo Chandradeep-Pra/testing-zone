@@ -101,6 +101,14 @@ export default function PlansPage() {
       .sort(([, a], [, b]) => a.sortOrder - b.sortOrder)
       .map(([category, group]) => [category, [...group.plans].sort((a, b) => a.sortOrder - b.sortOrder)] as const);
   }, [data]);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("coursePlan");
+    const match = groups.find(([,plans]) => plans.some(plan => plan.id === id));
+    if (!id || !match) return;
+    setOpenCategories([match[0]]);
+    const timeout = window.setTimeout(() => document.getElementById(id)?.scrollIntoView({block:"center"}),350);
+    return () => window.clearTimeout(timeout);
+  },[groups]);
   return (
     <main className="pricing-experience min-h-screen overflow-x-hidden bg-cyan-50 text-[#071014]">
       <div className="mx-auto w-full max-w-[1400px] px-3 pb-16 sm:px-6 lg:px-8">

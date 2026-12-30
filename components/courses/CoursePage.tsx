@@ -13,6 +13,7 @@ import type { PlaybackResponse, VideoItem, VideoLibraryResponse } from "./types"
 import { isUnlocked } from "./videoUtils";
 import { VIDEO_PROGRESS_PATH, type ProgressResponse } from "./courseProgress";
 import CourseSidebar from "./CourseSidebar";
+import LessonTests from "./LessonTests";
 import LessonSheet from "./LessonSheet";
 import ModernVideoPlayer from "./ModernVideoPlayer";
 import LockedVideoAccessPanel from "./LockedVideoAccessPanel";
@@ -50,8 +51,9 @@ export default function CoursePage({ slug }: { slug: string }) {
           <h1 className="mt-3 text-xl font-semibold leading-snug tracking-tight sm:text-2xl">{selected.title}</h1>
         </div>}
         <button type="button" aria-haspopup="dialog" onClick={() => setSheetOpen(true)} className="mb-5 flex min-h-12 w-full items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold lg:hidden"><ListVideo size={18} className="text-[var(--accent-strong)]" />Lesson contents<span className="ml-auto text-xs font-normal text-[var(--text-secondary)]">{history.isError || (!!user && history.isPending) ? "—" : completed} / {section.videos.length}</span><ChevronRight size={16} /></button>
-        <div className="border-b border-[var(--border)]"><span className="inline-block border-b-2 border-[var(--accent)] px-3 pb-3 text-sm font-semibold">Certificates</span></div>
-        <Certificates courseVideoIds={section.videos.map(video => video.id)} completedLessons={completed} totalLessons={section.videos.length} progressUnavailable={history.isError || (!!user && history.isPending)} />
+        {selected && isUnlocked(selected) && user ? <LessonTests key={selected.id} videoId={selected.id}>
+          <Certificates courseVideoIds={section.videos.map(video => video.id)} completedLessons={completed} totalLessons={section.videos.length} progressUnavailable={history.isError || (!!user && history.isPending)} />
+        </LessonTests> : null}
       </div>
       <LessonSheet open={sheetOpen} onClose={() => setSheetOpen(false)}>{contents()}</LessonSheet>
     </div>}
